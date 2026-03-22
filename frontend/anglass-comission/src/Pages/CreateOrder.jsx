@@ -172,11 +172,33 @@ function CreateOrder() {
     setSubmitError("");
 
     const specification = buildSpecification();
+    const trimmedRegistrationNumber = registrationNumber.trim();
+    const trimmedCarBrand = carBrand.trim();
+
+    if (!trimmedRegistrationNumber && !trimmedCarBrand) {
+      setSubmitError("Podaj numer rejestracyjny lub marke samochodu.");
+      return;
+    }
+
+    if (!selectedEmployeeId) {
+      setSubmitError("Wybierz pracownika do przypisania.");
+      return;
+    }
+
+    if (requiredPhotos.custom && !customRequirement.trim()) {
+      setSubmitError("Uzupelnij opis dla opcji Inna pozycja.");
+      return;
+    }
+
+    if (!specification.length) {
+      setSubmitError("Dodaj przynajmniej jedno wymagane zdjecie do zlecenia.");
+      return;
+    }
 
     const payload = {
-      title: `Zlecenie dla pojazdu ${registrationNumber || carBrand || "bez danych"}`,
-      registrationNumber,
-      carBrand,
+      title: `Zlecenie dla pojazdu ${trimmedRegistrationNumber || trimmedCarBrand}`,
+      registrationNumber: trimmedRegistrationNumber,
+      carBrand: trimmedCarBrand,
       assignedEmployeeId: selectedEmployeeId,
       specification,
       status: "assigned",
@@ -241,6 +263,7 @@ function CreateOrder() {
               value={registrationNumber}
               onChange={(event) => setRegistrationNumber(event.target.value)}
               margin="normal"
+              helperText="Wypelnij numer rejestracyjny albo marke samochodu."
             />
 
             <Autocomplete
@@ -256,6 +279,7 @@ function CreateOrder() {
                   label="Marka samochodu"
                   margin="normal"
                   placeholder="Wyszukaj albo wpisz marke"
+                  helperText="Nie zostawiaj obu pol pustych."
                 />
               )}
             />

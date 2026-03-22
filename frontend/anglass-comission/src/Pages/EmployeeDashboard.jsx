@@ -15,17 +15,19 @@ function EmployeeDashboard({ authenticatedUser }) {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [mobileStep, setMobileStep] = useState("list");
   const [ordersError, setOrdersError] = useState("");
+  const [currentEmployee, setCurrentEmployee] = useState(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
-  useEffect(() => {
-    if (!authenticatedUser?.id) {
+  const fetchOrders = (employeeId) => {
+    if (!employeeId) {
       setOrders([]);
       setSelectedOrderId(null);
+      setOrdersError("");
       return;
     }
 
-    fetch(`${API_URL}/orders/employee/${authenticatedUser.id}`)
+    fetch(`${API_URL}/orders/employee/${employeeId}`)
       .then(async (response) => {
         const data = await response.json().catch(() => null);
 
@@ -53,6 +55,42 @@ function EmployeeDashboard({ authenticatedUser }) {
         setSelectedOrderId(null);
         setOrdersError(error.message);
       });
+  };
+
+  useEffect(() => {
+    if (!authenticatedUser?.id) {
+      setOrders([]);
+      setSelectedOrderId(null);
+      setCurrentEmployee(null);
+      return;
+    }
+
+    fetchOrders(authenticatedUser.id);
+  }, [authenticatedUser?.id]);
+
+  useEffect(() => {
+    if (!authenticatedUser?.id) {
+      setCurrentEmployee(null);
+      return;
+    }
+
+    fetch(`${API_URL}/users/${authenticatedUser.id}`)
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(data?.message || "Nie udalo sie pobrac danych pracownika.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        setCurrentEmployee(data);
+      })
+      .catch((error) => {
+        console.error("Blad podczas pobierania danych pracownika:", error);
+        setCurrentEmployee(authenticatedUser);
+      });
   }, [authenticatedUser]);
 
   const selectedOrder = useMemo(
@@ -66,6 +104,11 @@ function EmployeeDashboard({ authenticatedUser }) {
     if (isMobile) {
       setMobileStep("details");
     }
+  };
+
+  const handleOrderSubmitted = () => {
+    fetchOrders(authenticatedUser?.id);
+    setMobileStep("list");
   };
 
   return (
@@ -84,7 +127,7 @@ function EmployeeDashboard({ authenticatedUser }) {
           Panel pracownika
         </Typography>
         <Typography sx={{ mb: 1, fontWeight: 700 }}>
-          Czesc, {authenticatedUser?.firstName || "pracowniku"}
+          Czesc, {currentEmployee?.firstName || authenticatedUser?.firstName || "pracowniku"}
         </Typography>
         <Typography color="text.secondary">
           Tutaj widzisz tylko zlecenia przypisane do Twojego konta. Po
@@ -152,6 +195,7 @@ function EmployeeDashboard({ authenticatedUser }) {
             <EmployeeOrderDetails
               order={selectedOrder}
               authenticatedUser={authenticatedUser}
+              onOrderSubmitted={handleOrderSubmitted}
             />
           </Stack>
         ) : (
@@ -179,6 +223,7 @@ function EmployeeDashboard({ authenticatedUser }) {
             <EmployeeOrderDetails
               order={selectedOrder}
               authenticatedUser={authenticatedUser}
+              onOrderSubmitted={handleOrderSubmitted}
             />
           ) : (
             <Paper elevation={2} sx={{ p: 3, borderRadius: 4 }}>

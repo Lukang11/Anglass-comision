@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Order } from './entities/order.entity';
@@ -37,17 +41,38 @@ export class OrdersService {
   ) {}
 
   async create(input: CreateOrderInput) {
+    const registrationNumber = input.registrationNumber.trim();
+    const carBrand = input.carBrand?.trim() ?? null;
+    const assignedEmployeeId = input.assignedEmployeeId?.trim() ?? null;
+    const specification = input.specification ?? [];
+
+    if (!registrationNumber && !carBrand) {
+      throw new BadRequestException(
+        'Podaj numer rejestracyjny lub marke samochodu.',
+      );
+    }
+
+    if (!assignedEmployeeId) {
+      throw new BadRequestException('Wybierz pracownika do przypisania.');
+    }
+
+    if (!specification.length) {
+      throw new BadRequestException(
+        'Dodaj przynajmniej jedno wymagane zdjecie do zlecenia.',
+      );
+    }
+
     const order = this.ordersRepository.create({
       title: input.title,
-      registrationNumber: input.registrationNumber,
-      carBrand: input.carBrand ?? null,
-      assignedEmployeeId: input.assignedEmployeeId ?? null,
+      registrationNumber,
+      carBrand,
+      assignedEmployeeId,
       status: input.status ?? 'assigned',
       client: input.client ?? null,
       location: input.location ?? null,
       dueDate: input.dueDate ?? null,
       notes: input.notes ?? null,
-      specification: input.specification ?? [],
+      specification,
     });
 
     const savedOrder = await this.ordersRepository.save(order);

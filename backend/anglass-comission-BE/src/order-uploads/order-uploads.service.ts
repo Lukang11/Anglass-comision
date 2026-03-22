@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OrderUpload } from './entities/order-upload.entity';
-import { OrdersService } from '../orders/orders.service';
 
 type CreateOrderUploadInput = {
   orderId: string;
@@ -23,7 +22,6 @@ export class OrderUploadsService {
   constructor(
     @InjectRepository(OrderUpload)
     private readonly orderUploadsRepository: Repository<OrderUpload>,
-    private readonly ordersService: OrdersService,
   ) {}
 
   async create(input: CreateOrderUploadInput) {
@@ -34,7 +32,6 @@ export class OrderUploadsService {
     });
 
     const savedUpload = await this.orderUploadsRepository.save(upload);
-    await this.ordersService.markAsDelivered(input.orderId);
     return this.toResponse(savedUpload);
   }
 

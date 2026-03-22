@@ -10,6 +10,7 @@ import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useNavigate } from "react-router-dom";
+import anglassLogo from "../../assets/anglass-logo.png";
 
 function Navbar({ isAuthenticated, onLogout, userRole }) {
   const navigate = useNavigate();
@@ -42,48 +43,33 @@ function Navbar({ isAuthenticated, onLogout, userRole }) {
     <AppBar position="static" color="error">
       <Container maxWidth="xl">
         <Toolbar disableGutters>
-          <Typography
-            variant="h6"
-            noWrap
+          <Box
             component="button"
             onClick={handleLogoClick}
             sx={{
               mr: 2,
-              display: { xs: "none", md: "flex" },
-              fontFamily: "monospace",
-              fontWeight: 700,
-              letterSpacing: ".3rem",
-              color: "inherit",
-              textDecoration: "none",
+              display: "flex",
+              alignItems: "center",
               background: "transparent",
               border: 0,
               cursor: "pointer",
+              p: 0,
+              flexGrow: { xs: 1, md: 0 },
             }}
           >
-            ANGLASS
-          </Typography>
-
-          <Typography
-            variant="h5"
-            noWrap
-            component="button"
-            onClick={handleLogoClick}
-            sx={{
-              mr: 2,
-              display: { xs: "flex", md: "none" },
-              flexGrow: 1,
-              fontFamily: "monospace",
-              fontWeight: 700,
-              letterSpacing: ".3rem",
-              color: "inherit",
-              textDecoration: "none",
-              background: "transparent",
-              border: 0,
-              cursor: "pointer",
-            }}
-          >
-            ANGLASS
-          </Typography>
+            <Box
+              component="img"
+              src={anglassLogo}
+              alt="Anglass"
+              sx={{
+                height: { xs: 44, md: 54 },
+                width: "auto",
+                display: "block",
+                objectFit: "contain",
+                filter: "brightness(0) invert(1)",
+              }}
+            />
+          </Box>
 
           <Box sx={{ flexGrow: 1 }} />
 

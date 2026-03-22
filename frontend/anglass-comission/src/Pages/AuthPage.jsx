@@ -63,13 +63,21 @@ function AuthPage({ isAuthenticated, onAuthSuccess }) {
   };
 
   const sendRequest = async (path, payload) => {
-    const response = await fetch(`${API_URL}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
+    let response;
+
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new Error(
+        "Nie mozna polaczyc sie z backendem. Upewnij sie, ze serwer API dziala na porcie 8000."
+      );
+    }
 
     let data = null;
 

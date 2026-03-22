@@ -9,7 +9,7 @@ import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { API_URL } from "../../config/api";
 
 function formatRegistrationNumber(value) {
@@ -23,14 +23,54 @@ function buildInitialUploads(specification) {
   }, {});
 }
 
-function EmployeeOrderDetails({ order, authenticatedUser }) {
+function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [uploads, setUploads] = useState(() =>
     buildInitialUploads(order.specification),
   );
+  const [existingUploads, setExistingUploads] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
+  const [uploadsError, setUploadsError] = useState("");
+
+  const isOrderClosed =
+    order.status === "delivered" || order.status === "completed" || order.hasUploads;
+
+  useEffect(() => {
+    setRegistrationNumber(order.registrationNumber || "");
+    setNotes(order.notes || "");
+    setUploads(buildInitialUploads(order.specification));
+    setSubmitMessage("");
+    setUploadsError("");
+  }, [order]);
+
+  useEffect(() => {
+    if (!isOrderClosed) {
+      setExistingUploads([]);
+      return;
+    }
+
+    fetch(`${API_URL}/order-uploads/order/${order.id}`)
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(data?.message || "Nie udalo sie pobrac przeslanych plikow.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        setExistingUploads(data);
+        setUploadsError("");
+      })
+      .catch((error) => {
+        console.error("Blad podczas pobierania plikow zlecenia:", error);
+        setExistingUploads([]);
+        setUploadsError(error.message);
+      });
+  }, [isOrderClosed, order.id]);
 
   const missingRequiredItems = useMemo(
     () =>
@@ -62,6 +102,10 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
 
   const handleUploadSubmit = async (event) => {
     handleSubmit(event);
+
+    if (isOrderClosed) {
+      return;
+    }
 
     if (missingRequiredItems.length) {
       return;
@@ -105,7 +149,33 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
         }
       }
 
-      setSubmitMessage("Zdjecia zostaly przeslane do administratora.");
+      const finalizeResponse = await fetch(`${API_URL}/orders/${order.id}/mark-delivered`, {
+        method: "POST",
+      });
+      const finalizeData = await finalizeResponse.json().catch(() => null);
+
+      if (!finalizeResponse.ok) {
+        throw new Error(finalizeData?.message || "Nie udalo sie zamknac zlecenia.");
+      }
+
+      setExistingUploads((current) => [
+        ...current,
+        ...uploadEntries.map(([specificationId, file]) => {
+          const specification = order.specification.find((item) => item.id === specificationId);
+
+          return {
+            id: `${specificationId}-${file.name}`,
+            specificationId,
+            specificationLabel: specification?.label || specificationId,
+            originalName: file.name,
+            uploadedByName: `${authenticatedUser.firstName} ${authenticatedUser.lastName ?? ""}`.trim(),
+            createdAt: new Date().toISOString(),
+            downloadUrl: null,
+          };
+        }),
+      ]);
+      setSubmitMessage("Zlecenie zostalo wyslane i jest juz zamkniete.");
+      onOrderSubmitted?.();
     } catch (error) {
       setSubmitMessage(error.message || "Wystapil blad podczas wysylki.");
     } finally {
@@ -227,11 +297,11 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
               p: 2,
               borderRadius: 3,
               background:
-                missingRequiredItems.length === 0
+                isOrderClosed || missingRequiredItems.length === 0
                   ? "linear-gradient(135deg, #edf9f1 0%, #f7fffa 100%)"
                   : "linear-gradient(135deg, #fff5f5 0%, #fffafa 100%)",
               borderColor:
-                missingRequiredItems.length === 0 ? "#b7dfc2" : "#ffcdd2",
+                isOrderClosed || missingRequiredItems.length === 0 ? "#b7dfc2" : "#ffcdd2",
             }}
           >
             <Stack direction="row" justifyContent="space-between" spacing={2}>
@@ -240,13 +310,18 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
                   Postep materialow
                 </Typography>
                 <Typography color="text.secondary">
-                  Dodano {uploadedItemsCount} z {totalItemsCount} wymaganych lub
-                  wybranych pozycji.
+                  {isOrderClosed
+                    ? `Zlecenie zostalo wyslane. Przeslano ${existingUploads.length} plikow.`
+                    : `Dodano ${uploadedItemsCount} z ${totalItemsCount} wymaganych lub wybranych pozycji.`}
                 </Typography>
               </Box>
               <Chip
-                label={`${uploadedItemsCount}/${totalItemsCount}`}
-                color={missingRequiredItems.length === 0 ? "success" : "warning"}
+                label={
+                  isOrderClosed
+                    ? "Wyslane"
+                    : `${uploadedItemsCount}/${totalItemsCount}`
+                }
+                color={isOrderClosed || missingRequiredItems.length === 0 ? "success" : "warning"}
                 sx={{ fontWeight: 700 }}
               />
             </Stack>
@@ -270,7 +345,9 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
           <Box>
             <Typography variant="h6">Specyfikacja od administratora</Typography>
             <Typography color="text.secondary">
-              Dodaj tylko te materialy, ktore sa wymagane dla tego zlecenia.
+              {isOrderClosed
+                ? "To zlecenie zostalo juz wyslane. Mozesz tylko podejrzec przeslane materialy."
+                : "Dodaj tylko te materialy, ktore sa wymagane dla tego zlecenia."}
             </Typography>
           </Box>
 
@@ -279,6 +356,7 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
             label="Numer rejestracyjny"
             value={registrationNumber}
             onChange={(event) => setRegistrationNumber(event.target.value)}
+            disabled={isOrderClosed}
           />
 
           <List disablePadding>
@@ -287,6 +365,9 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
                 {index > 0 ? <Divider /> : null}
                 {(() => {
                   const hasUpload = Boolean(uploads[item.id]);
+                  const uploadedFile = existingUploads.find(
+                    (upload) => upload.specificationId === item.id,
+                  );
 
                   return (
                 <ListItem
@@ -352,30 +433,49 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
                               Wybrano plik: {uploads[item.id].name}
                             </Typography>
                           </Paper>
+                        ) : uploadedFile ? (
+                          <Paper
+                            variant="outlined"
+                            sx={{
+                              p: 1.5,
+                              borderRadius: 2.5,
+                              backgroundColor: "#edf9f1",
+                              borderColor: "#b7dfc2",
+                            }}
+                          >
+                            <Typography sx={{ color: "#1f6f43", fontWeight: 700 }}>
+                              Material zostal juz przeslany
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: "#477257" }}>
+                              Plik: {uploadedFile.originalName}
+                            </Typography>
+                          </Paper>
                         ) : null}
 
-                        <Button
-                          fullWidth
-                          size="large"
-                          variant={hasUpload ? "contained" : "outlined"}
-                          color={hasUpload ? "success" : "error"}
-                          component="label"
-                          sx={{
-                            alignSelf: "stretch",
-                            minHeight: 52,
-                            fontWeight: 700,
-                            boxShadow: hasUpload ? "0 10px 24px rgba(46, 125, 50, 0.18)" : "none",
-                          }}
-                        >
-                          {hasUpload ? "Zmien zdjecie" : "Dodaj zdjecie"}
-                          <input
-                            type="file"
-                            hidden
-                            accept="image/*"
-                            capture="environment"
-                            onChange={(event) => handleFileChange(item.id, event)}
-                          />
-                        </Button>
+                        {isOrderClosed ? null : (
+                          <Button
+                            fullWidth
+                            size="large"
+                            variant={hasUpload ? "contained" : "outlined"}
+                            color={hasUpload ? "success" : "error"}
+                            component="label"
+                            sx={{
+                              alignSelf: "stretch",
+                              minHeight: 52,
+                              fontWeight: 700,
+                              boxShadow: hasUpload ? "0 10px 24px rgba(46, 125, 50, 0.18)" : "none",
+                            }}
+                          >
+                            {hasUpload ? "Zmien zdjecie" : "Dodaj zdjecie"}
+                            <input
+                              type="file"
+                              hidden
+                              accept="image/*"
+                              capture="environment"
+                              onChange={(event) => handleFileChange(item.id, event)}
+                            />
+                          </Button>
+                        )}
                       </Stack>
                     </Paper>
                   </Stack>
@@ -393,6 +493,7 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
             label="Uwagi do zlecenia"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
+            disabled={isOrderClosed}
           />
 
           <Paper
@@ -400,18 +501,66 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
             sx={{
               p: 2,
               borderRadius: 3,
-              bgcolor: missingRequiredItems.length ? "#fff5f5" : "#f3fbf5",
-              borderColor: missingRequiredItems.length ? "#ffcdd2" : "#b7dfc2",
+              bgcolor: isOrderClosed || !missingRequiredItems.length ? "#f3fbf5" : "#fff5f5",
+              borderColor: isOrderClosed || !missingRequiredItems.length ? "#b7dfc2" : "#ffcdd2",
             }}
           >
             <Stack direction="row" spacing={1} alignItems="center">
               <Typography fontWeight={700}>
-                {missingRequiredItems.length
+                {isOrderClosed
+                  ? "To zlecenie jest zamkniete i dostepne tylko do podgladu."
+                  : missingRequiredItems.length
                   ? `Brakuje ${missingRequiredItems.length} wymaganych zdjec.`
                   : "Wszystkie wymagane zdjecia zostaly dodane."}
               </Typography>
             </Stack>
           </Paper>
+
+          {isOrderClosed ? (
+            <Paper
+              variant="outlined"
+              sx={{
+                p: 2,
+                borderRadius: 3,
+                borderColor: "#b7dfc2",
+                backgroundColor: "#f3fbf5",
+              }}
+            >
+              <Stack spacing={1}>
+                <Typography fontWeight={700}>Przeslane materialy</Typography>
+                {uploadsError ? (
+                  <Typography color="error">{uploadsError}</Typography>
+                ) : existingUploads.length ? (
+                  existingUploads.map((upload) => (
+                    <Stack
+                      key={upload.id}
+                      direction={{ xs: "column", sm: "row" }}
+                      justifyContent="space-between"
+                      spacing={1}
+                    >
+                      <Typography>
+                        {upload.specificationLabel}: {upload.originalName}
+                      </Typography>
+                      {upload.downloadUrl ? (
+                        <Button
+                          size="small"
+                          color="error"
+                          component="a"
+                          href={`${API_URL}${upload.downloadUrl}`}
+                        >
+                          Pobierz
+                        </Button>
+                      ) : null}
+                    </Stack>
+                  ))
+                ) : (
+                  <Typography color="text.secondary">
+                    Brak zapisanych plikow do podgladu.
+                  </Typography>
+                )}
+              </Stack>
+            </Paper>
+          ) : null}
 
           {submitMessage ? (
             <Paper
@@ -441,9 +590,13 @@ function EmployeeOrderDetails({ order, authenticatedUser }) {
               color="error"
               fullWidth
               size="large"
-              disabled={missingRequiredItems.length > 0 || isSubmitting}
+              disabled={isOrderClosed || missingRequiredItems.length > 0 || isSubmitting}
             >
-              {isSubmitting ? "Trwa wysylanie..." : "Wyslij materialy"}
+              {isOrderClosed
+                ? "Zlecenie wyslane"
+                : isSubmitting
+                  ? "Trwa wysylanie..."
+                  : "Wyslij materialy"}
             </Button>
           </Box>
         </Stack>

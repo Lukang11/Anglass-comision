@@ -39,4 +39,9 @@ export class OrdersController {
   async findOne(@Param('id') id: string) {
     return this.ordersService.findOne(id);
   }
+
+  @Post(':id/mark-delivered')
+  async markDelivered(@Param('id') id: string) {
+    return this.ordersService.markAsDelivered(id);
+  }
 }
