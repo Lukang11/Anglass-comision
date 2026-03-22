@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfidentialClientApplication } from '@azure/msal-node';
 
 @Injectable()
@@ -31,7 +31,9 @@ export class AuthService {
   }
   async getAccessToken() {
     if (!this.account) {
-      throw new Error('User not authenticated');
+      throw new UnauthorizedException(
+        'Skrzynka Microsoft nie jest polaczona. Najpierw zaloguj Outlooka.',
+      );
     }
 
     const result = await this.cca.acquireTokenSilent({

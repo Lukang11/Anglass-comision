@@ -1,0 +1,198 @@
+import Button from "@mui/material/Button";
+import Paper from "@mui/material/Paper";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import Grid from "@mui/material/Grid";
+import { useEffect, useMemo, useState } from "react";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
+import EmployeeOrderDetails from "../Components/EmployeeOrders/EmployeeOrderDetails.jsx";
+import EmployeeOrdersList from "../Components/EmployeeOrders/EmployeeOrdersList.jsx";
+import { API_URL } from "../config/api";
+
+function EmployeeDashboard({ authenticatedUser }) {
+  const [orders, setOrders] = useState([]);
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [mobileStep, setMobileStep] = useState("list");
+  const [ordersError, setOrdersError] = useState("");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+
+  useEffect(() => {
+    if (!authenticatedUser?.id) {
+      setOrders([]);
+      setSelectedOrderId(null);
+      return;
+    }
+
+    fetch(`${API_URL}/orders/employee/${authenticatedUser.id}`)
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(data?.message || "Nie udalo sie pobrac zlecen.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        setOrders(data);
+        setOrdersError("");
+        setSelectedOrderId((current) => {
+          const existingOrderStillVisible = data.some((order) => order.id === current);
+          if (existingOrderStillVisible) {
+            return current;
+          }
+
+          return data[0]?.id || null;
+        });
+      })
+      .catch((error) => {
+        console.error("Blad podczas pobierania zlecen pracownika:", error);
+        setOrders([]);
+        setSelectedOrderId(null);
+        setOrdersError(error.message);
+      });
+  }, [authenticatedUser]);
+
+  const selectedOrder = useMemo(
+    () => orders.find((order) => order.id === selectedOrderId) ?? null,
+    [orders, selectedOrderId],
+  );
+
+  const handleSelectOrder = (orderId) => {
+    setSelectedOrderId(orderId);
+
+    if (isMobile) {
+      setMobileStep("details");
+    }
+  };
+
+  return (
+    <Stack spacing={2.5} sx={{ p: { xs: 1.5, md: 4 }, pb: { xs: 4, md: 4 } }}>
+      <Paper
+        elevation={3}
+        sx={{
+          p: { xs: 2, md: 3 },
+          borderRadius: { xs: 3, md: 4 },
+        }}
+      >
+        <Typography variant="overline" color="error">
+          Widok pracownika
+        </Typography>
+        <Typography variant={isMobile ? "h5" : "h4"} sx={{ mb: 1 }}>
+          Panel pracownika
+        </Typography>
+        <Typography sx={{ mb: 1, fontWeight: 700 }}>
+          Czesc, {authenticatedUser?.firstName || "pracowniku"}
+        </Typography>
+        <Typography color="text.secondary">
+          Tutaj widzisz tylko zlecenia przypisane do Twojego konta. Po
+          otwarciu zlecenia dostajesz specyfikacje od administratora i dodajesz
+          wymagane zdjecia.
+        </Typography>
+        {ordersError ? (
+          <Typography color="error" sx={{ mt: 1 }}>
+            {ordersError}
+          </Typography>
+        ) : null}
+      </Paper>
+
+      {isMobile ? (
+        <Paper
+          elevation={2}
+          sx={{
+            p: 1,
+            borderRadius: 3,
+            position: "sticky",
+            top: 8,
+            zIndex: 2,
+          }}
+        >
+          <Stack direction="row" spacing={1}>
+            <Button
+              fullWidth
+              variant={mobileStep === "list" ? "contained" : "outlined"}
+              color="error"
+              onClick={() => setMobileStep("list")}
+            >
+              Zlecenia
+            </Button>
+            <Button
+              fullWidth
+              variant={mobileStep === "details" ? "contained" : "outlined"}
+              color="error"
+              onClick={() => setMobileStep("details")}
+              disabled={!selectedOrder}
+            >
+              Szczegoly
+            </Button>
+          </Stack>
+        </Paper>
+      ) : null}
+
+      {isMobile ? (
+        mobileStep === "list" ? (
+          <Stack spacing={2}>
+            <Typography variant="h6">Lista zlecen</Typography>
+            <EmployeeOrdersList
+              orders={orders}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={handleSelectOrder}
+            />
+          </Stack>
+        ) : selectedOrder ? (
+          <Stack spacing={2}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography variant="h6">Szczegoly zlecenia</Typography>
+              <Button color="error" onClick={() => setMobileStep("list")}>
+                Powrot do listy
+              </Button>
+            </Stack>
+            <EmployeeOrderDetails
+              order={selectedOrder}
+              authenticatedUser={authenticatedUser}
+            />
+          </Stack>
+        ) : (
+          <Paper elevation={2} sx={{ p: 3, borderRadius: 4 }}>
+            <Typography variant="h6">Wybierz zlecenie</Typography>
+            <Typography color="text.secondary">
+              Najpierw wybierz zlecenie z listy, potem dodaj wymagane zdjecia.
+            </Typography>
+          </Paper>
+        )
+      ) : (
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12, md: 5 }}>
+          <Stack spacing={2}>
+            <Typography variant="h6">Lista zlecen</Typography>
+            <EmployeeOrdersList
+              orders={orders}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={handleSelectOrder}
+            />
+          </Stack>
+        </Grid>
+        <Grid size={{ xs: 12, md: 7 }}>
+          {selectedOrder ? (
+            <EmployeeOrderDetails
+              order={selectedOrder}
+              authenticatedUser={authenticatedUser}
+            />
+          ) : (
+            <Paper elevation={2} sx={{ p: 3, borderRadius: 4 }}>
+              <Typography variant="h6">Wybierz zlecenie</Typography>
+              <Typography color="text.secondary">
+                Po lewej stronie znajdziesz przypisane i dostepne zlecenia.
+              </Typography>
+            </Paper>
+          )}
+        </Grid>
+      </Grid>
+      )}
+    </Stack>
+  );
+}
+
+export default EmployeeDashboard;

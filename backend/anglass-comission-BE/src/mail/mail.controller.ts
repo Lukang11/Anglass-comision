@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { MailService } from './mail.service';
-import { MailResponse } from 'src/Types/Mail.types';
+import { MailResponse } from '../types/mails/Mail.types';
 
 @Controller('mail')
 export class MailController {

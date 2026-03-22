@@ -12,12 +12,13 @@ export class AuthController {
   }
 
   @Get('callback')
-  async callback(@Query('code') code: string) {
+  async callback(@Query('code') code: string, @Res() res) {
     const tokenResponse = await this.authService.acquireTokenByCode(code);
 
-    console.log('ACCESS TOKEN:', tokenResponse?.accessToken);
     this.authService.setAccount(tokenResponse.account);
 
-    return 'Zalogowano poprawnie!';
+    const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000/admin';
+
+    return res.redirect(frontendUrl);
   }
 }

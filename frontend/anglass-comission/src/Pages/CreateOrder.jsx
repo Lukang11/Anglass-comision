@@ -1,48 +1,220 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
-import TextField from "@mui/material/TextField";
-import Checkbox from "@mui/material/Checkbox";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import FormGroup from "@mui/material/FormGroup";
+import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
-import { useLocation } from "react-router-dom";
+import Checkbox from "@mui/material/Checkbox";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import FormGroup from "@mui/material/FormGroup";
+import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
+import Select from "@mui/material/Select";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { useLocation, useNavigate } from "react-router-dom";
+import { API_URL } from "../config/api";
+
+const carBrands = [
+  "Audi",
+  "BMW",
+  "Citroen",
+  "Cupra",
+  "Dacia",
+  "Fiat",
+  "Ford",
+  "Honda",
+  "Hyundai",
+  "Jeep",
+  "Kia",
+  "Lexus",
+  "Mazda",
+  "Mercedes-Benz",
+  "Mini",
+  "Mitsubishi",
+  "Nissan",
+  "Opel",
+  "Peugeot",
+  "Porsche",
+  "Renault",
+  "Seat",
+  "Skoda",
+  "Suzuki",
+  "Tesla",
+  "Toyota",
+  "Volkswagen",
+  "Volvo",
+];
+
 function CreateOrder() {
   const location = useLocation();
+  const navigate = useNavigate();
   const commission = location.state?.commission || null;
   const commissionId = commission?.id || null;
 
-  const [nrRejestracyjny, setNrRejestracyjny] = useState("");
-  const [zdjecia, setZdjecia] = useState({
-    przod: false,
-    tyl: false,
-    lewyBok: false,
-    prawyBok: false,
+  const [registrationNumber, setRegistrationNumber] = useState("");
+  const [carBrand, setCarBrand] = useState("");
+  const [employees, setEmployees] = useState([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
+  const [employeesError, setEmployeesError] = useState("");
+  const [requiredPhotos, setRequiredPhotos] = useState({
+    front: false,
+    rear: false,
+    leftSide: false,
+    rightSide: false,
+    vin: false,
+    custom: false,
   });
+  const [customRequirement, setCustomRequirement] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleCheckboxChange = (event) => {
-    setZdjecia({
-      ...zdjecia,
-      [event.target.name]: event.target.checked,
-    });
+  const selectedEmployee = employees.find(
+    (employee) => employee.id === selectedEmployeeId,
+  );
+
+  const buildSpecification = () => {
+    const specification = [];
+
+    if (requiredPhotos.front) {
+      specification.push({
+        id: "front",
+        label: "Przod pojazdu",
+        description: "Zdjecie przodu pojazdu.",
+        required: true,
+      });
+    }
+
+    if (requiredPhotos.rear) {
+      specification.push({
+        id: "rear",
+        label: "Tyl pojazdu",
+        description: "Zdjecie tylu pojazdu.",
+        required: true,
+      });
+    }
+
+    if (requiredPhotos.leftSide) {
+      specification.push({
+        id: "left-side",
+        label: "Lewy bok",
+        description: "Zdjecie lewego boku pojazdu.",
+        required: true,
+      });
+    }
+
+    if (requiredPhotos.rightSide) {
+      specification.push({
+        id: "right-side",
+        label: "Prawy bok",
+        description: "Zdjecie prawego boku pojazdu.",
+        required: true,
+      });
+    }
+
+    if (requiredPhotos.vin) {
+      specification.push({
+        id: "vin",
+        label: "Tabliczka VIN",
+        description: "Czytelne zdjecie numeru VIN.",
+        required: true,
+      });
+    }
+
+    if (requiredPhotos.custom && customRequirement.trim()) {
+      specification.push({
+        id: "custom",
+        label: "Inna pozycja",
+        description: customRequirement.trim(),
+        required: true,
+      });
+    }
+
+    return specification;
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  useEffect(() => {
+    fetch(`${API_URL}/users/employees`)
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(
+            data?.message || "Nie udalo sie pobrac listy pracownikow.",
+          );
+        }
+
+        return data;
+      })
+      .then((data) => {
+        setEmployees(data);
+        setEmployeesError("");
+        setSelectedEmployeeId((current) => current || data[0]?.id || "");
+      })
+      .catch((error) => {
+        console.error("Blad podczas pobierania pracownikow:", error);
+        setEmployees([]);
+        setEmployeesError(error.message);
+      });
+  }, []);
+
+  const handleCheckboxChange = (event) => {
+    setRequiredPhotos((current) => ({
+      ...current,
+      [event.target.name]: event.target.checked,
+    }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSubmitError("");
+
+    const specification = buildSpecification();
+
     const payload = {
-      registrationNumber: nrRejestracyjny,
-      photos: zdjecia,
-      commissionId,
+      title: `Zlecenie dla pojazdu ${registrationNumber || carBrand || "bez danych"}`,
+      registrationNumber,
+      carBrand,
+      assignedEmployeeId: selectedEmployeeId,
+      specification,
+      status: "assigned",
+      client: commission?.from || "Zlecenie reczne",
+      location: "Do uzupelnienia",
+      dueDate: new Date().toISOString().slice(0, 10),
+      notes: "Zlecenie przypisane przez administratora.",
     };
-    console.log("Zlecenie payload", payload);
-    alert("Zlecenie utworzone (sprawdź konsolę)");
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_URL}/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.message || "Nie udalo sie zapisac zlecenia.");
+      }
+
+      alert("Zlecenie zostalo utworzone i przypisane do pracownika.");
+      navigate("/admin");
+    } catch (error) {
+      console.error("Blad podczas zapisywania zlecenia:", error);
+      setSubmitError(error.message || "Nie udalo sie zapisac zlecenia.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <Box sx={{ maxWidth: 900, mx: "auto", mt: 4, p: 2 }}>
+    <Box sx={{ maxWidth: 1100, mx: "auto", mt: 4, p: 2 }}>
       <Box
         sx={{
           display: "flex",
@@ -51,56 +223,124 @@ function CreateOrder() {
         }}
       >
         <Box component="form" onSubmit={handleSubmit} sx={{ flex: 1 }}>
-          <Paper elevation={2} sx={{ p: 3 }}>
-            <Typography variant="h5" gutterBottom>
-              Utwórz nowe zlecenie
+          <Paper elevation={3} sx={{ p: 3, borderRadius: 4 }}>
+            <Typography variant="overline" color="error">
+              Formularz administratora
             </Typography>
+            <Typography variant="h4" sx={{ mb: 1 }}>
+              Utworz nowe zlecenie
+            </Typography>
+            <Typography color="text.secondary" sx={{ mb: 3 }}>
+              Okresl dane zlecenia i zaznacz, jakie zdjecia pracownik bedzie
+              musial dodac w specyfikacji.
+            </Typography>
+
             <TextField
               fullWidth
               label="Numer rejestracyjny"
-              value={nrRejestracyjny}
-              onChange={(e) => setNrRejestracyjny(e.target.value)}
+              value={registrationNumber}
+              onChange={(event) => setRegistrationNumber(event.target.value)}
               margin="normal"
             />
-            <Box sx={{ mt: 2 }}>
-              <Button variant="contained" color="error" component="label">
-                Prześlij zdjęcie pracownika
-                <input
-                  type="file"
-                  hidden
-                  onChange={(e) => console.log(e.target.files)}
+
+            <Autocomplete
+              freeSolo
+              options={carBrands}
+              value={carBrand}
+              onChange={(_, nextValue) => setCarBrand(nextValue || "")}
+              onInputChange={(_, nextInputValue) => setCarBrand(nextInputValue)}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  fullWidth
+                  label="Marka samochodu"
+                  margin="normal"
+                  placeholder="Wyszukaj albo wpisz marke"
                 />
-              </Button>
-            </Box>
-            <Typography variant="subtitle1" sx={{ mt: 2 }}>
-              Rodzaje zdjęć do wykonania
+              )}
+            />
+
+            <FormControl fullWidth margin="normal">
+              <InputLabel id="assigned-employee-label">
+                Przypisz pracownika
+              </InputLabel>
+              <Select
+                labelId="assigned-employee-label"
+                value={selectedEmployeeId}
+                label="Przypisz pracownika"
+                onChange={(event) => setSelectedEmployeeId(event.target.value)}
+              >
+                {employees.length ? (
+                  employees.map((employee) => (
+                    <MenuItem key={employee.id} value={employee.id}>
+                      {employee.firstName} {employee.lastName ?? ""}
+                    </MenuItem>
+                  ))
+                ) : (
+                  <MenuItem value="" disabled>
+                    Brak pracownikow do przypisania
+                  </MenuItem>
+                )}
+              </Select>
+            </FormControl>
+
+            {employeesError ? (
+              <Typography color="error" variant="body2" sx={{ mt: 1 }}>
+                {employeesError}
+              </Typography>
+            ) : null}
+
+            {selectedEmployee ? (
+              <Paper
+                variant="outlined"
+                sx={{
+                  mt: 2,
+                  p: 2,
+                  borderRadius: 3,
+                  backgroundColor: "#fff8f5",
+                  borderColor: "#ffd7c7",
+                }}
+              >
+                <Typography fontWeight={700}>
+                  Przypisanie zlecenia
+                </Typography>
+                <Typography color="text.secondary">
+                  Tworzysz zadanie dla pracownika {selectedEmployee.firstName}{" "}
+                  {selectedEmployee.lastName ?? ""}. Po zapisaniu formularza
+                  zlecenie zostanie przypisane do tego konta.
+                </Typography>
+              </Paper>
+            ) : null}
+
+            <Typography variant="h6" sx={{ mt: 3, mb: 1 }}>
+              Wymagane zdjecia
             </Typography>
             <FormGroup>
               <FormControlLabel
                 control={
                   <Checkbox
-                    name="przod"
-                    checked={zdjecia.przod}
+                    name="front"
+                    checked={requiredPhotos.front}
                     onChange={handleCheckboxChange}
                   />
                 }
-                label="Przód"
+                label="Przod pojazdu"
               />
               <FormControlLabel
                 control={
                   <Checkbox
-                    name="tyl"
-                    checked={zdjecia.tyl}
+                    name="rear"
+                    checked={requiredPhotos.rear}
                     onChange={handleCheckboxChange}
                   />
                 }
-                label="Tył"
+                label="Tyl pojazdu"
               />
               <FormControlLabel
                 control={
                   <Checkbox
-                    name="lewyBok"
-                    checked={zdjecia.lewyBok}
+                    name="leftSide"
+                    checked={requiredPhotos.leftSide}
                     onChange={handleCheckboxChange}
                   />
                 }
@@ -109,37 +349,88 @@ function CreateOrder() {
               <FormControlLabel
                 control={
                   <Checkbox
-                    name="prawyBok"
-                    checked={zdjecia.prawyBok}
+                    name="rightSide"
+                    checked={requiredPhotos.rightSide}
                     onChange={handleCheckboxChange}
                   />
                 }
                 label="Prawy bok"
               />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    name="vin"
+                    checked={requiredPhotos.vin}
+                    onChange={handleCheckboxChange}
+                  />
+                }
+                label="Tabliczka VIN"
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    name="custom"
+                    checked={requiredPhotos.custom}
+                    onChange={handleCheckboxChange}
+                  />
+                }
+                label="Inna pozycja"
+              />
             </FormGroup>
-            <input
-              type="hidden"
-              name="commissionId"
-              value={commissionId || ""}
-            />
-            <Box sx={{ mt: 3, textAlign: "right" }}>
-              <Button type="submit" variant="contained" color="error">
-                Zapisz
+
+            {requiredPhotos.custom ? (
+              <TextField
+                fullWidth
+                label="Opisz dodatkowe wymaganie"
+                value={customRequirement}
+                onChange={(event) => setCustomRequirement(event.target.value)}
+                margin="normal"
+                multiline
+                minRows={3}
+                placeholder="Np. zdjecie uszkodzonego lusterka, dokumentu pojazdu albo konkretnego elementu wnętrza."
+              />
+            ) : null}
+
+            {submitError ? (
+              <Typography color="error" variant="body2" sx={{ mt: 2 }}>
+                {submitError}
+              </Typography>
+            ) : null}
+
+            <Box
+              sx={{
+                mt: 3,
+                display: "flex",
+                gap: 2,
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+              }}
+            >
+              <Button variant="outlined" color="inherit" onClick={() => navigate("/admin")}>
+                Wroc do panelu
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                color="error"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Zapisywanie..." : "Zapisz zlecenie"}
               </Button>
             </Box>
           </Paper>
         </Box>
 
-        <Box sx={{ width: { xs: "100%", md: 320 } }}>
-          <Card elevation={3}>
+        <Box sx={{ width: { xs: "100%", md: 340 } }}>
+          <Card elevation={3} sx={{ borderRadius: 4 }}>
             <CardContent>
-              <Typography variant="h6">Szczegóły zlecenia</Typography>
+              <Typography variant="h6">Powiazana wiadomosc</Typography>
               {commission ? (
                 <>
-                  <Typography variant="subtitle2" color="textSecondary">
+                  <Typography variant="subtitle2" color="text.secondary">
                     Od: {commission.from}
                   </Typography>
-                  <Typography variant="body2" color="textSecondary">
+                  <Typography variant="body2" color="text.secondary">
                     Otrzymano: {commission.receivedAt}
                   </Typography>
                   <Typography variant="body1" sx={{ mt: 1 }}>
@@ -150,9 +441,9 @@ function CreateOrder() {
                   </Typography>
                 </>
               ) : (
-                <Typography variant="body2" color="textSecondary">
-                  Brak danych zlecenia. Utwórz zlecenie ręcznie lub wybierz
-                  zlecenie z listy.
+                <Typography variant="body2" color="text.secondary">
+                  Formularz mozna wypelnic recznie albo uruchomic go z listy
+                  wiadomosci w panelu administratora.
                 </Typography>
               )}
             </CardContent>
