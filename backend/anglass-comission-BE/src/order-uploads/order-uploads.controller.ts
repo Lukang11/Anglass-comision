@@ -89,6 +89,12 @@ export class OrderUploadsController {
     return this.orderUploadsService.findByOrderId(orderId);
   }
 
+  @Get('order/:orderId/archive')
+  async downloadArchive(@Param('orderId') orderId: string, @Res() res: Response) {
+    const archive = await this.orderUploadsService.createArchive(orderId);
+    return res.download(archive.archivePath, archive.archiveName);
+  }
+
   @Get(':id/download')
   async download(@Param('id') id: string, @Res() res: Response) {
     const upload = await this.orderUploadsService.findOne(id);

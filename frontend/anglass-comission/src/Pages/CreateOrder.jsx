@@ -48,6 +48,8 @@ const carBrands = [
   "Volvo",
 ];
 
+const companyOptions = ["fbg", "szybex", "securit", "pilkington", "inne"];
+
 function CreateOrder() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -59,6 +61,7 @@ function CreateOrder() {
   const [employees, setEmployees] = useState([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
   const [employeesError, setEmployeesError] = useState("");
+  const [company, setCompany] = useState("");
   const [requiredPhotos, setRequiredPhotos] = useState({
     front: false,
     rear: false,
@@ -68,6 +71,7 @@ function CreateOrder() {
     custom: false,
   });
   const [customRequirement, setCustomRequirement] = useState("");
+  const [customCompany, setCustomCompany] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -174,6 +178,8 @@ function CreateOrder() {
     const specification = buildSpecification();
     const trimmedRegistrationNumber = registrationNumber.trim();
     const trimmedCarBrand = carBrand.trim();
+    const resolvedCompany =
+      company === "inne" ? customCompany.trim() : company.trim();
 
     if (!trimmedRegistrationNumber && !trimmedCarBrand) {
       setSubmitError("Podaj numer rejestracyjny lub marke samochodu.");
@@ -182,6 +188,11 @@ function CreateOrder() {
 
     if (!selectedEmployeeId) {
       setSubmitError("Wybierz pracownika do przypisania.");
+      return;
+    }
+
+    if (!resolvedCompany) {
+      setSubmitError("Wybierz firme dla tego zlecenia.");
       return;
     }
 
@@ -202,7 +213,7 @@ function CreateOrder() {
       assignedEmployeeId: selectedEmployeeId,
       specification,
       status: "assigned",
-      client: commission?.from || "Zlecenie reczne",
+      client: resolvedCompany,
       location: "Do uzupelnienia",
       dueDate: new Date().toISOString().slice(0, 10),
       notes: "Zlecenie przypisane przez administratora.",
@@ -308,6 +319,32 @@ function CreateOrder() {
               </Select>
             </FormControl>
 
+            <FormControl fullWidth margin="normal">
+              <InputLabel id="company-label">Firma</InputLabel>
+              <Select
+                labelId="company-label"
+                value={company}
+                label="Firma"
+                onChange={(event) => setCompany(event.target.value)}
+              >
+                {companyOptions.map((option) => (
+                  <MenuItem key={option} value={option}>
+                    {option.toUpperCase()}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            {company === "inne" ? (
+              <TextField
+                fullWidth
+                label="Wpisz nazwe firmy"
+                value={customCompany}
+                onChange={(event) => setCustomCompany(event.target.value)}
+                margin="normal"
+              />
+            ) : null}
+
             {employeesError ? (
               <Typography color="error" variant="body2" sx={{ mt: 1 }}>
                 {employeesError}
@@ -331,7 +368,13 @@ function CreateOrder() {
                 <Typography color="text.secondary">
                   Tworzysz zadanie dla pracownika {selectedEmployee.firstName}{" "}
                   {selectedEmployee.lastName ?? ""}. Po zapisaniu formularza
-                  zlecenie zostanie przypisane do tego konta.
+                  zlecenie zostanie przypisane do tego konta
+                  {company
+                    ? ` dla firmy ${(company === "inne"
+                        ? customCompany.trim()
+                        : company
+                      ).toUpperCase()}.`
+                    : "."}
                 </Typography>
               </Paper>
             ) : null}

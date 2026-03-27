@@ -1,7 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { Repository } from 'typeorm';
 import { OrderUpload } from './entities/order-upload.entity';
+import { OrdersService } from '../orders/orders.service';
 
 type CreateOrderUploadInput = {
   orderId: string;
@@ -19,9 +25,12 @@ type CreateOrderUploadInput = {
 
 @Injectable()
 export class OrderUploadsService {
+  private readonly execFileAsync = promisify(execFile);
+
   constructor(
     @InjectRepository(OrderUpload)
     private readonly orderUploadsRepository: Repository<OrderUpload>,
+    private readonly ordersService: OrdersService,
   ) {}
 
   async create(input: CreateOrderUploadInput) {
@@ -56,6 +65,54 @@ export class OrderUploadsService {
     return upload;
   }
 
+  async createArchive(orderId: string) {
+    const [order, uploads] = await Promise.all([
+      this.ordersService.findOne(orderId),
+      this.orderUploadsRepository.find({
+        where: { orderId },
+        order: { createdAt: 'ASC' },
+      }),
+    ]);
+
+    if (!uploads.length) {
+      throw new NotFoundException(
+        'To zlecenie nie ma jeszcze zadnych przeslanych plikow.',
+      );
+    }
+
+    const folderName = this.buildPackageName(
+      order.registrationNumber,
+      order.client,
+    );
+    const workingDirectory = join(tmpdir(), `anglass-${orderId}`);
+    const folderPath = join(workingDirectory, folderName);
+    const archivePath = join(workingDirectory, `${folderName}.zip`);
+
+    await rm(workingDirectory, { recursive: true, force: true });
+    await mkdir(folderPath, { recursive: true });
+
+    for (const upload of uploads) {
+      const fileName = this.sanitizeSegment(upload.originalName) || basename(upload.filePath);
+      await copyFile(upload.filePath, join(folderPath, fileName));
+    }
+
+    await this.execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-Command',
+      'Compress-Archive',
+      '-Path',
+      folderPath,
+      '-DestinationPath',
+      archivePath,
+      '-Force',
+    ]);
+
+    return {
+      archivePath,
+      archiveName: `${folderName}.zip`,
+    };
+  }
+
   private toResponse(upload: OrderUpload) {
     return {
       id: upload.id,
@@ -71,5 +128,24 @@ export class OrderUploadsService {
       createdAt: upload.createdAt,
       downloadUrl: `/order-uploads/${upload.id}/download`,
     };
+  }
+
+  private buildPackageName(
+    registrationNumber: string | null,
+    client: string | null,
+  ) {
+    const registrationPart = this.sanitizeSegment(registrationNumber || 'bez-numeru');
+    const clientPart = this.sanitizeSegment(client || 'bez-firmy');
+
+    return `${registrationPart}-${clientPart}`;
+  }
+
+  private sanitizeSegment(value: string) {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
   }
 }

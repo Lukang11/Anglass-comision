@@ -186,9 +186,25 @@ function AdminOrderDetails() {
         </Paper>
 
         <Paper elevation={3} sx={{ p: 3, borderRadius: 4 }}>
-          <Typography variant="h6" sx={{ mb: 2 }}>
-            Przeslane zdjecia
-          </Typography>
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={2}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", md: "center" }}
+            sx={{ mb: 2 }}
+          >
+            <Typography variant="h6">Przeslane zdjecia</Typography>
+            {uploads.length ? (
+              <Button
+                variant="contained"
+                color="error"
+                component="a"
+                href={`${API_URL}/order-uploads/order/${orderId}/archive`}
+              >
+                Pobierz caly pakiet ZIP
+              </Button>
+            ) : null}
+          </Stack>
 
           {uploadsError ? (
             <Typography color="error">{uploadsError}</Typography>

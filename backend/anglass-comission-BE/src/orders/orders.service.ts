@@ -56,6 +56,10 @@ export class OrdersService {
       throw new BadRequestException('Wybierz pracownika do przypisania.');
     }
 
+    if (!input.client?.trim()) {
+      throw new BadRequestException('Wybierz firme dla tego zlecenia.');
+    }
+
     if (!specification.length) {
       throw new BadRequestException(
         'Dodaj przynajmniej jedno wymagane zdjecie do zlecenia.',
@@ -68,7 +72,7 @@ export class OrdersService {
       carBrand,
       assignedEmployeeId,
       status: input.status ?? 'assigned',
-      client: input.client ?? null,
+      client: input.client.trim(),
       location: input.location ?? null,
       dueDate: input.dueDate ?? null,
       notes: input.notes ?? null,
