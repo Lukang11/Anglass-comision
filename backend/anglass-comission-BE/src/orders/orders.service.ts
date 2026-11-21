@@ -71,7 +71,7 @@ export class OrdersService {
       registrationNumber,
       carBrand,
       assignedEmployeeId,
-      status: input.status ?? 'assigned',
+      status: input.status ?? 'created',
       client: input.client.trim(),
       location: input.location ?? null,
       dueDate: input.dueDate ?? null,
@@ -131,12 +131,6 @@ export class OrdersService {
         })
       : null;
     const hasUploads = uploadsCount > 0;
-    const effectiveStatus =
-      order.status === 'completed'
-        ? 'completed'
-        : hasUploads
-          ? 'delivered'
-          : order.status;
 
     return {
       id: order.id,
@@ -147,7 +141,7 @@ export class OrdersService {
       assignedEmployeeName: assignedEmployee
         ? `${assignedEmployee.firstName} ${assignedEmployee.lastName ?? ''}`.trim()
         : null,
-      status: effectiveStatus,
+      status: order.status,
       hasUploads,
       uploadsCount,
       client: order.client,

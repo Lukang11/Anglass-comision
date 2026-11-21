@@ -9,7 +9,7 @@ import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { API_URL } from "../../config/api";
 
 function formatRegistrationNumber(value) {
@@ -35,15 +35,28 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
   const [uploadsError, setUploadsError] = useState("");
 
   const isOrderClosed =
-    order.status === "delivered" || order.status === "completed" || order.hasUploads;
+    order.status === "delivered" ||
+    order.status === "completed" ||
+    order.hasUploads;
+
+  const specificationSignature = order.specification
+    .map((item) => `${item.id}:${item.label}:${item.required ? 1 : 0}`)
+    .join("|");
+  const uploadsTemplateRef = useRef(buildInitialUploads(order.specification));
+  const previousSpecificationSignatureRef = useRef(specificationSignature);
+
+  if (specificationSignature !== previousSpecificationSignatureRef.current) {
+    previousSpecificationSignatureRef.current = specificationSignature;
+    uploadsTemplateRef.current = buildInitialUploads(order.specification);
+  }
 
   useEffect(() => {
     setRegistrationNumber(order.registrationNumber || "");
-    setNotes(order.notes || "");
-    setUploads(buildInitialUploads(order.specification));
+    setNotes("");
+    setUploads(uploadsTemplateRef.current);
     setSubmitMessage("");
     setUploadsError("");
-  }, [order]);
+  }, [order.id, specificationSignature, order.registrationNumber]);
 
   useEffect(() => {
     if (!isOrderClosed) {
@@ -56,7 +69,9 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
         const data = await response.json().catch(() => null);
 
         if (!response.ok) {
-          throw new Error(data?.message || "Nie udalo sie pobrac przeslanych plikow.");
+          throw new Error(
+            data?.message || "Nie udalo sie pobrac przeslanych plikow.",
+          );
         }
 
         return data;
@@ -74,9 +89,7 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
 
   const missingRequiredItems = useMemo(
     () =>
-      order.specification.filter(
-        (item) => item.required && !uploads[item.id],
-      ),
+      order.specification.filter((item) => item.required && !uploads[item.id]),
     [order.specification, uploads],
   );
 
@@ -115,10 +128,14 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
     setSubmitMessage("");
 
     try {
-      const uploadEntries = Object.entries(uploads).filter(([, file]) => Boolean(file));
+      const uploadEntries = Object.entries(uploads).filter(([, file]) =>
+        Boolean(file),
+      );
 
       for (const [specificationId, file] of uploadEntries) {
-        const specification = order.specification.find((item) => item.id === specificationId);
+        const specification = order.specification.find(
+          (item) => item.id === specificationId,
+        );
 
         if (!file || !specification) {
           continue;
@@ -149,26 +166,34 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
         }
       }
 
-      const finalizeResponse = await fetch(`${API_URL}/orders/${order.id}/mark-delivered`, {
-        method: "POST",
-      });
+      const finalizeResponse = await fetch(
+        `${API_URL}/orders/${order.id}/mark-delivered`,
+        {
+          method: "POST",
+        },
+      );
       const finalizeData = await finalizeResponse.json().catch(() => null);
 
       if (!finalizeResponse.ok) {
-        throw new Error(finalizeData?.message || "Nie udalo sie zamknac zlecenia.");
+        throw new Error(
+          finalizeData?.message || "Nie udalo sie zamknac zlecenia.",
+        );
       }
 
       setExistingUploads((current) => [
         ...current,
         ...uploadEntries.map(([specificationId, file]) => {
-          const specification = order.specification.find((item) => item.id === specificationId);
+          const specification = order.specification.find(
+            (item) => item.id === specificationId,
+          );
 
           return {
             id: `${specificationId}-${file.name}`,
             specificationId,
             specificationLabel: specification?.label || specificationId,
             originalName: file.name,
-            uploadedByName: `${authenticatedUser.firstName} ${authenticatedUser.lastName ?? ""}`.trim(),
+            uploadedByName:
+              `${authenticatedUser.firstName} ${authenticatedUser.lastName ?? ""}`.trim(),
             createdAt: new Date().toISOString(),
             downloadUrl: null,
           };
@@ -237,7 +262,8 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
                     py: { xs: 0.85, sm: 1.1 },
                     borderRadius: 2,
                     border: "2px solid #1f2430",
-                    background: "linear-gradient(180deg, #ffffff 0%, #f4f6f9 100%)",
+                    background:
+                      "linear-gradient(180deg, #ffffff 0%, #f4f6f9 100%)",
                     boxShadow: "0 8px 22px rgba(31, 36, 48, 0.08)",
                     overflow: "hidden",
                     boxSizing: "border-box",
@@ -301,14 +327,14 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
                   ? "linear-gradient(135deg, #edf9f1 0%, #f7fffa 100%)"
                   : "linear-gradient(135deg, #fff5f5 0%, #fffafa 100%)",
               borderColor:
-                isOrderClosed || missingRequiredItems.length === 0 ? "#b7dfc2" : "#ffcdd2",
+                isOrderClosed || missingRequiredItems.length === 0
+                  ? "#b7dfc2"
+                  : "#ffcdd2",
             }}
           >
             <Stack direction="row" justifyContent="space-between" spacing={2}>
               <Box>
-                <Typography fontWeight={700}>
-                  Postep materialow
-                </Typography>
+                <Typography fontWeight={700}>Postep materialow</Typography>
                 <Typography color="text.secondary">
                   {isOrderClosed
                     ? `Zlecenie zostalo wyslane. Przeslano ${existingUploads.length} plikow.`
@@ -321,7 +347,11 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
                     ? "Wyslane"
                     : `${uploadedItemsCount}/${totalItemsCount}`
                 }
-                color={isOrderClosed || missingRequiredItems.length === 0 ? "success" : "warning"}
+                color={
+                  isOrderClosed || missingRequiredItems.length === 0
+                    ? "success"
+                    : "warning"
+                }
                 sx={{ fontWeight: 700 }}
               />
             </Stack>
@@ -342,21 +372,22 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
         }}
       >
         <Stack spacing={3}>
-          <Box>
-            <Typography variant="h6">Specyfikacja od administratora</Typography>
+          <Stack spacing={0.5}>
+            <Typography variant="h6">Lista zdjec do zrobienia</Typography>
             <Typography color="text.secondary">
               {isOrderClosed
                 ? "To zlecenie zostalo juz wyslane. Mozesz tylko podejrzec przeslane materialy."
-                : "Dodaj tylko te materialy, ktore sa wymagane dla tego zlecenia."}
+                : "Dodaj tylko wymagane zdjecia zgodnie z lista ponizej."}
             </Typography>
-          </Box>
+          </Stack>
 
           <TextField
             fullWidth
             label="Numer rejestracyjny"
             value={registrationNumber}
-            onChange={(event) => setRegistrationNumber(event.target.value)}
-            disabled={isOrderClosed}
+            InputProps={{ readOnly: true }}
+            helperText="Numer rejestracyjny jest ustawiany przez administratora i nie może być zmieniany przez pracownika."
+            disabled
           />
 
           <List disablePadding>
@@ -370,116 +401,138 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
                   );
 
                   return (
-                <ListItem
-                  sx={{
-                    px: 0,
-                    py: 2,
-                    alignItems: "flex-start",
-                    display: "block",
-                  }}
-                >
-                  <Stack spacing={1.5}>
-                    <Paper
-                      variant="outlined"
+                    <ListItem
                       sx={{
-                        p: 2,
-                        borderRadius: 3,
-                        borderColor: hasUpload ? "#b7dfc2" : "#e5e8ef",
-                        backgroundColor: hasUpload ? "#f3fbf5" : "#ffffff",
+                        px: 0,
+                        py: 2,
+                        alignItems: "flex-start",
+                        display: "block",
                       }}
                     >
                       <Stack spacing={1.5}>
-                        <Box
+                        <Paper
+                          variant="outlined"
                           sx={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            gap: 1,
-                            flexWrap: "wrap",
+                            p: 2,
+                            borderRadius: 3,
+                            borderColor: hasUpload ? "#b7dfc2" : "#e5e8ef",
+                            backgroundColor: hasUpload ? "#f3fbf5" : "#ffffff",
                           }}
                         >
-                          <ListItemText
-                            primary={item.label}
-                            secondary={item.description}
-                          />
-                          <Stack direction="row" spacing={1} flexWrap="wrap">
-                            <Chip
-                              color={item.required ? "error" : "default"}
-                              label={item.required ? "Wymagane" : "Opcjonalne"}
-                              size="small"
-                            />
-                            <Chip
-                              color={hasUpload ? "success" : "default"}
-                              label={hasUpload ? "Zdjecie dodane" : "Oczekuje"}
-                              size="small"
-                              variant={hasUpload ? "filled" : "outlined"}
-                            />
+                          <Stack spacing={1.5}>
+                            <Box
+                              sx={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                gap: 1,
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <ListItemText
+                                primary={item.label}
+                                secondary={item.description}
+                              />
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                flexWrap="wrap"
+                              >
+                                <Chip
+                                  color={item.required ? "error" : "default"}
+                                  label={
+                                    item.required ? "Wymagane" : "Opcjonalne"
+                                  }
+                                  size="small"
+                                />
+                                <Chip
+                                  color={hasUpload ? "success" : "default"}
+                                  label={
+                                    hasUpload ? "Zdjecie dodane" : "Oczekuje"
+                                  }
+                                  size="small"
+                                  variant={hasUpload ? "filled" : "outlined"}
+                                />
+                              </Stack>
+                            </Box>
+
+                            {hasUpload ? (
+                              <Paper
+                                variant="outlined"
+                                sx={{
+                                  p: 1.5,
+                                  borderRadius: 2.5,
+                                  backgroundColor: "#edf9f1",
+                                  borderColor: "#b7dfc2",
+                                }}
+                              >
+                                <Typography
+                                  sx={{ color: "#1f6f43", fontWeight: 700 }}
+                                >
+                                  Zdjecie gotowe do wysylki
+                                </Typography>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ color: "#477257" }}
+                                >
+                                  Wybrano plik: {uploads[item.id].name}
+                                </Typography>
+                              </Paper>
+                            ) : uploadedFile ? (
+                              <Paper
+                                variant="outlined"
+                                sx={{
+                                  p: 1.5,
+                                  borderRadius: 2.5,
+                                  backgroundColor: "#edf9f1",
+                                  borderColor: "#b7dfc2",
+                                }}
+                              >
+                                <Typography
+                                  sx={{ color: "#1f6f43", fontWeight: 700 }}
+                                >
+                                  Material zostal juz przeslany
+                                </Typography>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ color: "#477257" }}
+                                >
+                                  Plik: {uploadedFile.originalName}
+                                </Typography>
+                              </Paper>
+                            ) : null}
+
+                            {isOrderClosed ? null : (
+                              <Button
+                                fullWidth
+                                size="large"
+                                variant={hasUpload ? "contained" : "outlined"}
+                                color={hasUpload ? "success" : "error"}
+                                component="label"
+                                sx={{
+                                  alignSelf: "stretch",
+                                  minHeight: 52,
+                                  fontWeight: 700,
+                                  boxShadow: hasUpload
+                                    ? "0 10px 24px rgba(46, 125, 50, 0.18)"
+                                    : "none",
+                                }}
+                              >
+                                {hasUpload ? "Zmien zdjecie" : "Dodaj zdjecie"}
+                                <input
+                                  type="file"
+                                  hidden
+                                  accept="image/*"
+                                  capture="environment"
+                                  onChange={(event) =>
+                                    handleFileChange(item.id, event)
+                                  }
+                                />
+                              </Button>
+                            )}
                           </Stack>
-                        </Box>
-
-                        {hasUpload ? (
-                          <Paper
-                            variant="outlined"
-                            sx={{
-                              p: 1.5,
-                              borderRadius: 2.5,
-                              backgroundColor: "#edf9f1",
-                              borderColor: "#b7dfc2",
-                            }}
-                          >
-                            <Typography sx={{ color: "#1f6f43", fontWeight: 700 }}>
-                              Zdjecie gotowe do wysylki
-                            </Typography>
-                            <Typography variant="body2" sx={{ color: "#477257" }}>
-                              Wybrano plik: {uploads[item.id].name}
-                            </Typography>
-                          </Paper>
-                        ) : uploadedFile ? (
-                          <Paper
-                            variant="outlined"
-                            sx={{
-                              p: 1.5,
-                              borderRadius: 2.5,
-                              backgroundColor: "#edf9f1",
-                              borderColor: "#b7dfc2",
-                            }}
-                          >
-                            <Typography sx={{ color: "#1f6f43", fontWeight: 700 }}>
-                              Material zostal juz przeslany
-                            </Typography>
-                            <Typography variant="body2" sx={{ color: "#477257" }}>
-                              Plik: {uploadedFile.originalName}
-                            </Typography>
-                          </Paper>
-                        ) : null}
-
-                        {isOrderClosed ? null : (
-                          <Button
-                            fullWidth
-                            size="large"
-                            variant={hasUpload ? "contained" : "outlined"}
-                            color={hasUpload ? "success" : "error"}
-                            component="label"
-                            sx={{
-                              alignSelf: "stretch",
-                              minHeight: 52,
-                              fontWeight: 700,
-                              boxShadow: hasUpload ? "0 10px 24px rgba(46, 125, 50, 0.18)" : "none",
-                            }}
-                          >
-                            {hasUpload ? "Zmien zdjecie" : "Dodaj zdjecie"}
-                            <input
-                              type="file"
-                              hidden
-                              accept="image/*"
-                              capture="environment"
-                              onChange={(event) => handleFileChange(item.id, event)}
-                            />
-                          </Button>
-                        )}
+                        </Paper>
                       </Stack>
-                    </Paper>
-                  </Stack>
-                </ListItem>
+                    </ListItem>
                   );
                 })()}
               </Box>
@@ -501,8 +554,14 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
             sx={{
               p: 2,
               borderRadius: 3,
-              bgcolor: isOrderClosed || !missingRequiredItems.length ? "#f3fbf5" : "#fff5f5",
-              borderColor: isOrderClosed || !missingRequiredItems.length ? "#b7dfc2" : "#ffcdd2",
+              bgcolor:
+                isOrderClosed || !missingRequiredItems.length
+                  ? "#f3fbf5"
+                  : "#fff5f5",
+              borderColor:
+                isOrderClosed || !missingRequiredItems.length
+                  ? "#b7dfc2"
+                  : "#ffcdd2",
             }}
           >
             <Stack direction="row" spacing={1} alignItems="center">
@@ -510,56 +569,59 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
                 {isOrderClosed
                   ? "To zlecenie jest zamkniete i dostepne tylko do podgladu."
                   : missingRequiredItems.length
-                  ? `Brakuje ${missingRequiredItems.length} wymaganych zdjec.`
-                  : "Wszystkie wymagane zdjecia zostaly dodane."}
+                    ? `Brakuje ${missingRequiredItems.length} wymaganych zdjec.`
+                    : "Wszystkie wymagane zdjecia zostaly dodane."}
               </Typography>
             </Stack>
           </Paper>
 
           {isOrderClosed ? (
-            <Paper
-              variant="outlined"
-              sx={{
-                p: 2,
-                borderRadius: 3,
-                borderColor: "#b7dfc2",
-                backgroundColor: "#f3fbf5",
-              }}
-            >
-              <Stack spacing={1}>
+            <Stack spacing={2}>
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 2,
+                  borderRadius: 3,
+                  borderColor: "#b7dfc2",
+                  backgroundColor: "#f3fbf5",
+                }}
+              >
                 <Typography fontWeight={700}>Przeslane materialy</Typography>
-                {uploadsError ? (
-                  <Typography color="error">{uploadsError}</Typography>
-                ) : existingUploads.length ? (
-                  existingUploads.map((upload) => (
-                    <Stack
-                      key={upload.id}
-                      direction={{ xs: "column", sm: "row" }}
-                      justifyContent="space-between"
-                      spacing={1}
-                    >
-                      <Typography>
-                        {upload.specificationLabel}: {upload.originalName}
-                      </Typography>
-                      {upload.downloadUrl ? (
-                        <Button
-                          size="small"
-                          color="error"
-                          component="a"
-                          href={`${API_URL}${upload.downloadUrl}`}
-                        >
-                          Pobierz
-                        </Button>
-                      ) : null}
-                    </Stack>
-                  ))
-                ) : (
-                  <Typography color="text.secondary">
-                    Brak zapisanych plikow do podgladu.
-                  </Typography>
-                )}
-              </Stack>
-            </Paper>
+              </Paper>
+
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 2,
+                  borderRadius: 3,
+                  borderColor: "#b7dfc2",
+                  backgroundColor: "#f3fbf5",
+                }}
+              >
+                <Stack spacing={1}>
+                  {uploadsError ? (
+                    <Typography color="error">{uploadsError}</Typography>
+                  ) : existingUploads.length ? (
+                    existingUploads.map((upload) => (
+                      <Stack
+                        key={upload.id}
+                        direction={{ xs: "column", sm: "row" }}
+                        justifyContent="space-between"
+                        spacing={1}
+                      >
+                        <Typography>
+                          {upload.specificationLabel}: {upload.originalName}
+                        </Typography>
+                      </Stack>
+                    ))
+                  ) : (
+                    <Typography color="text.secondary">
+                      Brak zapisanych plikow do podgladu.
+                    </Typography>
+                  )}
+                </Stack>
+              </Paper>
+            </Stack>
           ) : null}
 
           {submitMessage ? (
@@ -568,8 +630,12 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
               sx={{
                 p: 2,
                 borderRadius: 3,
-                borderColor: submitMessage.includes("blad") ? "#ffd7d7" : "#b7dfc2",
-                backgroundColor: submitMessage.includes("blad") ? "#fff8f8" : "#f3fbf5",
+                borderColor: submitMessage.includes("blad")
+                  ? "#ffd7d7"
+                  : "#b7dfc2",
+                backgroundColor: submitMessage.includes("blad")
+                  ? "#fff8f8"
+                  : "#f3fbf5",
               }}
             >
               <Typography>{submitMessage}</Typography>
@@ -590,7 +656,9 @@ function EmployeeOrderDetails({ order, authenticatedUser, onOrderSubmitted }) {
               color="error"
               fullWidth
               size="large"
-              disabled={isOrderClosed || missingRequiredItems.length > 0 || isSubmitting}
+              disabled={
+                isOrderClosed || missingRequiredItems.length > 0 || isSubmitting
+              }
             >
               {isOrderClosed
                 ? "Zlecenie wyslane"

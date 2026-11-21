@@ -2,6 +2,7 @@ import * as React from "react";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import IconButton from "@mui/material/IconButton";
 import Menu from "@mui/material/Menu";
@@ -72,6 +73,27 @@ function Navbar({ isAuthenticated, onLogout, userRole }) {
           </Box>
 
           <Box sx={{ flexGrow: 1 }} />
+
+          {userRole === "admin" ? (
+            <Button
+              variant="contained"
+              color="inherit"
+              sx={{
+                mr: 2,
+                bgcolor: "rgba(255,255,255,0.12)",
+                color: "#fff",
+                fontWeight: 700,
+                borderRadius: 999,
+                textTransform: "none",
+                "&:hover": {
+                  bgcolor: "rgba(255,255,255,0.2)",
+                },
+              }}
+              onClick={() => navigate("/admin?view=all")}
+            >
+              Wszystkie zlecenia
+            </Button>
+          ) : null}
 
           <Box sx={{ flexGrow: 0 }}>
             <Tooltip title="Konto">

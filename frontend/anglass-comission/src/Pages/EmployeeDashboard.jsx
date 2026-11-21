@@ -3,7 +3,7 @@ import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Grid from "@mui/material/Grid";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import EmployeeOrderDetails from "../Components/EmployeeOrders/EmployeeOrderDetails.jsx";
@@ -16,49 +16,138 @@ function EmployeeDashboard({ authenticatedUser }) {
   const [mobileStep, setMobileStep] = useState("list");
   const [ordersError, setOrdersError] = useState("");
   const [currentEmployee, setCurrentEmployee] = useState(null);
+  const previousOrdersRef = useRef([]);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
-  const fetchOrders = (employeeId) => {
-    if (!employeeId) {
-      setOrders([]);
-      setSelectedOrderId(null);
-      setOrdersError("");
-      return;
+  const playOrderUpdateSound = useCallback(() => {
+    try {
+      const AudioConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioConstructor) {
+        return;
+      }
+
+      const audioContext = new AudioConstructor();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+
+      oscillator.type = "sine";
+      oscillator.frequency.value = 880;
+      gainNode.gain.setValueAtTime(0.0001, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.14,
+        audioContext.currentTime + 0.03,
+      );
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.0001,
+        audioContext.currentTime + 0.35,
+      );
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + 0.35);
+      oscillator.onended = () => {
+        audioContext.close().catch(() => undefined);
+      };
+    } catch (_error) {
+      console.warn("Nie udalo sie odtworzyc dzwieku powiadomienia o zleceniu.");
+    }
+  }, []);
+
+  const hasOrdersChanged = useCallback((previousOrders, nextOrders) => {
+    if (previousOrders.length !== nextOrders.length) {
+      return true;
     }
 
-    fetch(`${API_URL}/orders/employee/${employeeId}`)
-      .then(async (response) => {
-        const data = await response.json().catch(() => null);
+    return previousOrders.some((previousOrder, index) => {
+      const nextOrder = nextOrders[index];
 
-        if (!response.ok) {
-          throw new Error(data?.message || "Nie udalo sie pobrac zlecen.");
-        }
+      if (!nextOrder || previousOrder.id !== nextOrder.id) {
+        return true;
+      }
 
-        return data;
-      })
-      .then((data) => {
-        setOrders(data);
-        setOrdersError("");
-        setSelectedOrderId((current) => {
-          const existingOrderStillVisible = data.some((order) => order.id === current);
-          if (existingOrderStillVisible) {
-            return current;
-          }
+      return JSON.stringify(previousOrder) !== JSON.stringify(nextOrder);
+    });
+  }, []);
 
-          return data[0]?.id || null;
-        });
-      })
-      .catch((error) => {
-        console.error("Blad podczas pobierania zlecen pracownika:", error);
+  const fetchOrders = useCallback(
+    (employeeId) => {
+      if (!employeeId) {
+        previousOrdersRef.current = [];
         setOrders([]);
         setSelectedOrderId(null);
-        setOrdersError(error.message);
-      });
-  };
+        setOrdersError("");
+        return;
+      }
+
+      fetch(`${API_URL}/orders/employee/${employeeId}`)
+        .then(async (response) => {
+          const data = await response.json().catch(() => null);
+
+          if (!response.ok) {
+            throw new Error(data?.message || "Nie udalo sie pobrac zlecen.");
+          }
+
+          return data;
+        })
+        .then((data) => {
+          const nextOrders = Array.isArray(data) ? data : [];
+
+          if (previousOrdersRef.current.length === 0) {
+            previousOrdersRef.current = nextOrders;
+            setOrders(nextOrders);
+            setOrdersError("");
+            setSelectedOrderId((current) => {
+              const existingOrderStillVisible = nextOrders.some(
+                (order) => order.id === current,
+              );
+              if (existingOrderStillVisible) {
+                return current;
+              }
+
+              return nextOrders[0]?.id || null;
+            });
+            return;
+          }
+
+          const hasChanges = hasOrdersChanged(
+            previousOrdersRef.current,
+            nextOrders,
+          );
+
+          if (hasChanges) {
+            playOrderUpdateSound();
+          }
+
+          previousOrdersRef.current = nextOrders;
+          setOrders(nextOrders);
+          setOrdersError("");
+          setSelectedOrderId((current) => {
+            const existingOrderStillVisible = nextOrders.some(
+              (order) => order.id === current,
+            );
+            if (existingOrderStillVisible) {
+              return current;
+            }
+
+            return nextOrders[0]?.id || null;
+          });
+        })
+        .catch((error) => {
+          console.error("Blad podczas pobierania zlecen pracownika:", error);
+          setOrders([]);
+          setSelectedOrderId(null);
+          setOrdersError(error.message);
+        });
+    },
+    [hasOrdersChanged, playOrderUpdateSound],
+  );
 
   useEffect(() => {
     if (!authenticatedUser?.id) {
+      previousOrdersRef.current = [];
       setOrders([]);
       setSelectedOrderId(null);
       setCurrentEmployee(null);
@@ -66,7 +155,13 @@ function EmployeeDashboard({ authenticatedUser }) {
     }
 
     fetchOrders(authenticatedUser.id);
-  }, [authenticatedUser?.id]);
+
+    const intervalId = window.setInterval(() => {
+      fetchOrders(authenticatedUser.id);
+    }, 8000);
+
+    return () => window.clearInterval(intervalId);
+  }, [authenticatedUser?.id, fetchOrders]);
 
   useEffect(() => {
     if (!authenticatedUser?.id) {
@@ -79,7 +174,9 @@ function EmployeeDashboard({ authenticatedUser }) {
         const data = await response.json().catch(() => null);
 
         if (!response.ok) {
-          throw new Error(data?.message || "Nie udalo sie pobrac danych pracownika.");
+          throw new Error(
+            data?.message || "Nie udalo sie pobrac danych pracownika.",
+          );
         }
 
         return data;
@@ -127,12 +224,15 @@ function EmployeeDashboard({ authenticatedUser }) {
           Panel pracownika
         </Typography>
         <Typography sx={{ mb: 1, fontWeight: 700 }}>
-          Czesc, {currentEmployee?.firstName || authenticatedUser?.firstName || "pracowniku"}
+          Czesc,{" "}
+          {currentEmployee?.firstName ||
+            authenticatedUser?.firstName ||
+            "pracowniku"}
         </Typography>
         <Typography color="text.secondary">
-          Tutaj widzisz tylko zlecenia przypisane do Twojego konta. Po
-          otwarciu zlecenia dostajesz specyfikacje od administratora i dodajesz
-          wymagane zdjecia.
+          Tutaj widzisz tylko zlecenia przypisane do Twojego konta. Po otwarciu
+          zlecenia dostajesz specyfikacje od administratora i dodajesz wymagane
+          zdjecia.
         </Typography>
         {ordersError ? (
           <Typography color="error" sx={{ mt: 1 }}>
@@ -186,7 +286,11 @@ function EmployeeDashboard({ authenticatedUser }) {
           </Stack>
         ) : selectedOrder ? (
           <Stack spacing={2}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+            >
               <Typography variant="h6">Szczegoly zlecenia</Typography>
               <Button color="error" onClick={() => setMobileStep("list")}>
                 Powrot do listy
@@ -207,34 +311,34 @@ function EmployeeDashboard({ authenticatedUser }) {
           </Paper>
         )
       ) : (
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, md: 5 }}>
-          <Stack spacing={2}>
-            <Typography variant="h6">Lista zlecen</Typography>
-            <EmployeeOrdersList
-              orders={orders}
-              selectedOrderId={selectedOrderId}
-              onSelectOrder={handleSelectOrder}
-            />
-          </Stack>
+        <Grid container spacing={3}>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Stack spacing={2}>
+              <Typography variant="h6">Lista zlecen</Typography>
+              <EmployeeOrdersList
+                orders={orders}
+                selectedOrderId={selectedOrderId}
+                onSelectOrder={handleSelectOrder}
+              />
+            </Stack>
+          </Grid>
+          <Grid size={{ xs: 12, md: 7 }}>
+            {selectedOrder ? (
+              <EmployeeOrderDetails
+                order={selectedOrder}
+                authenticatedUser={authenticatedUser}
+                onOrderSubmitted={handleOrderSubmitted}
+              />
+            ) : (
+              <Paper elevation={2} sx={{ p: 3, borderRadius: 4 }}>
+                <Typography variant="h6">Wybierz zlecenie</Typography>
+                <Typography color="text.secondary">
+                  Po lewej stronie znajdziesz przypisane i dostepne zlecenia.
+                </Typography>
+              </Paper>
+            )}
+          </Grid>
         </Grid>
-        <Grid size={{ xs: 12, md: 7 }}>
-          {selectedOrder ? (
-            <EmployeeOrderDetails
-              order={selectedOrder}
-              authenticatedUser={authenticatedUser}
-              onOrderSubmitted={handleOrderSubmitted}
-            />
-          ) : (
-            <Paper elevation={2} sx={{ p: 3, borderRadius: 4 }}>
-              <Typography variant="h6">Wybierz zlecenie</Typography>
-              <Typography color="text.secondary">
-                Po lewej stronie znajdziesz przypisane i dostepne zlecenia.
-              </Typography>
-            </Paper>
-          )}
-        </Grid>
-      </Grid>
       )}
     </Stack>
   );

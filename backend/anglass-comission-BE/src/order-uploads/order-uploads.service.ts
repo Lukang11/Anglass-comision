@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -82,6 +82,7 @@ export class OrderUploadsService {
 
     const folderName = this.buildPackageName(
       order.registrationNumber,
+      order.carBrand,
       order.client,
     );
     const workingDirectory = join(tmpdir(), `anglass-${orderId}`);
@@ -92,7 +93,14 @@ export class OrderUploadsService {
     await mkdir(folderPath, { recursive: true });
 
     for (const upload of uploads) {
-      const fileName = this.sanitizeSegment(upload.originalName) || basename(upload.filePath);
+      const originalExtension =
+        extname(upload.originalName) || extname(upload.filePath) || '.jpg';
+      const sanitizedBaseName =
+        this.sanitizeSegment(
+          basename(upload.originalName, originalExtension),
+        ) || 'plik';
+      const fileName = `${sanitizedBaseName}${originalExtension}`;
+
       await copyFile(upload.filePath, join(folderPath, fileName));
     }
 
@@ -132,12 +140,16 @@ export class OrderUploadsService {
 
   private buildPackageName(
     registrationNumber: string | null,
+    carBrand: string | null,
     client: string | null,
   ) {
-    const registrationPart = this.sanitizeSegment(registrationNumber || 'bez-numeru');
+    const brandPart = this.sanitizeSegment(carBrand || 'brak-marki');
+    const registrationPart = this.sanitizeSegment(
+      registrationNumber || 'bez-numeru',
+    );
     const clientPart = this.sanitizeSegment(client || 'bez-firmy');
 
-    return `${registrationPart}-${clientPart}`;
+    return `${brandPart}_${registrationPart}_${clientPart}`;
   }
 
   private sanitizeSegment(value: string) {

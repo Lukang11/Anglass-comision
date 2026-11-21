@@ -325,7 +325,7 @@ function CreateOrder() {
       carBrand: trimmedCarBrand,
       assignedEmployeeId: selectedEmployeeId,
       specification,
-      status: "assigned",
+      status: "created",
       client: resolvedCompany,
       location: "Do uzupelnienia",
       dueDate: new Date().toISOString().slice(0, 10),
